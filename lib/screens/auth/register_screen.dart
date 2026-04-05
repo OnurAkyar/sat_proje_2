@@ -1,9 +1,10 @@
 import 'package:flutter/material.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:kayip_esya_projesi/core/constans/app_colors.dart';
 import 'package:kayip_esya_projesi/core/constans/custom_text_field.dart';
 
 class RegisterScreen extends StatefulWidget {
-  RegisterScreen({Key? key}) : super(key: key);
+  RegisterScreen({super.key});
 
   @override
   State<RegisterScreen> createState() => _RegisterScreenState();
@@ -11,25 +12,24 @@ class RegisterScreen extends StatefulWidget {
 
 class _RegisterScreenState extends State<RegisterScreen> {
   final TextEditingController nameController = TextEditingController();
-  //final TextEditingController studentIdController = TextEditingController();
   final TextEditingController emailController = TextEditingController();
   final TextEditingController passwordController = TextEditingController();
-  final TextEditingController passwordConfirmController = TextEditingController();
+  final TextEditingController passwordConfirmController =
+      TextEditingController();
 
   String errorMessage = "";
-  
-  // Ekip arkadaşlarının Supabase işlemlerini yazacağı fonksiyon
-  void _registerFunc() {
+  bool _isLoading = false;
+
+  Future<void> _registerFunc() async {
     // 1. BOŞ ALAN KONTROLÜ
     if (nameController.text.isEmpty ||
-        //studentIdController.text.isEmpty ||
         emailController.text.isEmpty ||
         passwordController.text.isEmpty ||
         passwordConfirmController.text.isEmpty) {
       setState(() {
         errorMessage = 'Lütfen tüm alanları doldurun!';
       });
-      return; // İşlemi durdur
+      return;
     }
 
     // 2. ŞİFRE EŞLEŞME KONTROLÜ
@@ -37,28 +37,64 @@ class _RegisterScreenState extends State<RegisterScreen> {
       setState(() {
         errorMessage = 'Şifreler birbiriyle uyuşmuyor!';
       });
-      return; // İşlemi durdur
+      return;
     }
 
-    // --- SUPABASE BAĞLANANA KADAR GEÇERLİ BAŞARILI SENARYO ---
+    if (!emailController.text.trim().endsWith('yildiz.edu.tr')) {
+      setState(() {
+        errorMessage = 'Lütfen sadece yildiz.edu.tr uzantılı mail kullanın!';
+      });
+      return;
+    }
 
     setState(() {
       errorMessage = "";
+      _isLoading = true;
     });
 
     // Klavyeyi ekrandan kapat (kullanıcı deneyimi için önemli)
     FocusScope.of(context).unfocus();
 
-    // Başarı mesajı göster
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('Hesabınız başarıyla oluşturuldu! Giriş yapabilirsiniz.'),
-        backgroundColor: Colors.green,
-      ),
-    );
+    try {
+      await Supabase.instance.client.auth.signUp(
+        email: emailController.text.trim(),
+        password: passwordController.text.trim(),
+        data: {'full_name': nameController.text.trim()},
+      );
 
-    // Kayıt ekranını kapatıp Giriş (Login) ekranına geri dön
-    Navigator.pop(context);
+      if (mounted) {
+        // Başarı mesajı göster
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'Hesabınız başarıyla oluşturuldu! Giriş yapabilirsiniz.',
+            ),
+            backgroundColor: Colors.green,
+          ),
+        );
+
+        // Kayıt ekranını kapatıp Giriş (Login) ekranına geri dön
+        Navigator.pop(context);
+      }
+    } on AuthException catch (e) {
+      if (mounted) {
+        setState(() {
+          errorMessage = e.message;
+        });
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          errorMessage = 'Kayıt yapılamadı. Beklenmeyen bir hata oluştu.';
+        });
+      }
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isLoading = false;
+        });
+      }
+    }
   }
 
   @override
@@ -109,27 +145,42 @@ class _RegisterScreenState extends State<RegisterScreen> {
               if (errorMessage.isNotEmpty) ...[
                 Text(
                   errorMessage,
-                  style: const TextStyle(color: Colors.red, fontWeight: FontWeight.bold, fontSize: 14),
+                  style: const TextStyle(
+                    color: Colors.red,
+                    fontWeight: FontWeight.bold,
+                    fontSize: 14,
+                  ),
                   textAlign: TextAlign.center,
                 ),
-                const SizedBox(height: 16), // Hata yazısı ile buton arası boşluk
+                const SizedBox(height: 16),
               ],
 
               ElevatedButton(
-                onPressed: _registerFunc, // Artık context göndermemize gerek yok, kendi context'ini kullanıyor
+                onPressed: _isLoading ? null : _registerFunc,
                 style: ElevatedButton.styleFrom(
                   backgroundColor: AppColors.primaryDark,
                   padding: const EdgeInsets.symmetric(vertical: 16),
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24.0)),
-                ),
-                child: const Text(
-                  'Hesap Aç',
-                  style: TextStyle(
-                    fontSize: 16,
-                    color: Colors.white,
-                    fontWeight: FontWeight.bold,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(24.0),
                   ),
                 ),
+                child: _isLoading
+                    ? const SizedBox(
+                        height: 20,
+                        width: 20,
+                        child: CircularProgressIndicator(
+                          color: Colors.white,
+                          strokeWidth: 2,
+                        ),
+                      )
+                    : const Text(
+                        'Hesap Aç',
+                        style: TextStyle(
+                          fontSize: 16,
+                          color: Colors.white,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
               ),
               const SizedBox(height: 20),
 

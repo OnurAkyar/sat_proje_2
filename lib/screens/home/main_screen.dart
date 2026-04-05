@@ -5,7 +5,7 @@ import 'package:kayip_esya_projesi/screens/home/add_item_screen.dart';
 import 'package:kayip_esya_projesi/screens/home/profile/profile_screen.dart';
 
 class MainScreen extends StatefulWidget {
-  const MainScreen({Key? key}) : super(key: key);
+  const MainScreen({super.key});
 
   @override
   State<MainScreen> createState() => _MainScreenState();
@@ -15,13 +15,6 @@ class _MainScreenState extends State<MainScreen> {
   // Varsayılan olarak Home (0. indeks) açık gelsin
   int _currentIndex = 0;
 
-  // Geçiş yapacağımız ana sayfalar
-  final List<Widget> _pages = [
-    const HomeScreen(),
-    const AddItemScreen(),
-    const ProfileScreen(),
-  ];
-
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -29,8 +22,22 @@ class _MainScreenState extends State<MainScreen> {
       body: Stack(
         children: [
           // Sayfaların durumunu (scroll vs.) koruyan yapı
-          IndexedStack(index: _currentIndex, children: _pages),
+          IndexedStack(
+            index: _currentIndex,
+            children: [
+              const HomeScreen(), // 0. İndeks
+              // 1. İndeks: İlan eklendiğinde ana sayfaya dönmesini söylüyoruz
+              AddItemScreen(
+                onNavigateToHome: () {
+                  setState(() {
+                    _currentIndex = 0;
+                  });
+                },
+              ),
 
+              const ProfileScreen(),
+            ],
+          ),
           // SABİT KALAN BOTTOM NAVIGATION BAR
           Positioned(
             bottom: 30,

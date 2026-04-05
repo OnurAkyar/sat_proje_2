@@ -1,10 +1,14 @@
 import 'dart:io'; // Dosya (File) işlemleri için gerekli
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart'; // Eklediğimiz paket
+import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:kayip_esya_projesi/core/constans/app_colors.dart';
+import 'dart:async';
 
 class AddItemScreen extends StatefulWidget {
-  const AddItemScreen({Key? key}) : super(key: key);
+  final VoidCallback? onNavigateToHome;
+
+  const AddItemScreen({super.key, this.onNavigateToHome});
 
   @override
   State<AddItemScreen> createState() => _AddItemScreenState();
@@ -15,10 +19,11 @@ class _AddItemScreenState extends State<AddItemScreen> {
   final TextEditingController _locationController = TextEditingController();
   final TextEditingController _dateController = TextEditingController();
   final TextEditingController _descriptionController = TextEditingController();
+  DateTime? _selectedDateObject;
 
   // Seçilen fotoğrafı tutacağımız değişken
   File? _selectedImage;
-
+  bool _isLoading = false;
   // ImagePicker nesnemiz
   final ImagePicker _picker = ImagePicker();
 
@@ -42,7 +47,6 @@ class _AddItemScreenState extends State<AddItemScreen> {
       }
     } catch (e) {
       print("Fotoğraf seçilirken hata oluştu veya izin verilmedi: $e");
-      // TODO: Kullanıcıya "Lütfen ayarlardan izin verin" diye bir uyarı (SnackBar) gösterilebilir.
     }
   }
 
@@ -58,7 +62,7 @@ class _AddItemScreenState extends State<AddItemScreen> {
           child: Padding(
             padding: const EdgeInsets.symmetric(vertical: 20.0),
             child: Column(
-              mainAxisSize: MainAxisSize.min, // Sadece içeriği kadar yer kapla
+              mainAxisSize: MainAxisSize.min,
               children: [
                 const Text(
                   'Fotoğraf Ekle',
@@ -123,16 +127,107 @@ class _AddItemScreenState extends State<AddItemScreen> {
 
     if (picked != null) {
       setState(() {
+        _selectedDateObject = picked;
+
         _dateController.text =
             "${picked.day.toString().padLeft(2, '0')}.${picked.month.toString().padLeft(2, '0')}.${picked.year}";
       });
     }
   }
 
-  void _submitItem() {
-    print("Başlık: ${_titleController.text}");
-    print("Fotoğraf Seçildi mi?: ${_selectedImage != null}");
-    Navigator.pop(context);
+  Future<void> _submitItem() async {
+    final title = _titleController.text.trim();
+    final location = _locationController.text.trim();
+    final description = _descriptionController.text.trim();
+
+    // 1. Boş alan kontrolü
+    if (title.isEmpty || location.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Lütfen başlık ve konum alanlarını doldurun!'),
+        ),
+      );
+      return;
+    }
+
+    setState(() {
+      _isLoading = true;
+    });
+
+    try {
+      // 2. Giriş yapmış kullanıcının ID'sini alıyoruz.
+      final userId = Supabase.instance.client.auth.currentUser?.id;
+      if (userId == null) {
+        throw Exception('Kullanıcı girişi bulunamadı.');
+      }
+
+      List<String> imageUrls = [];
+
+      // 3. Eğer fotoğraf seçildiyse, Supabase Storage'a yükle
+      if (_selectedImage != null) {
+        // Dosya uzantısını alıyoruz.
+        final fileExt = _selectedImage!.path.split('.').last;
+        // Dosyaya benzersiz bir isim veriyoruz.
+        final fileName = '${DateTime.now().millisecondsSinceEpoch}.$fileExt';
+        // Kullanıcının ID'sine göre klasörliyoruz.
+        final filePath = '$userId/$fileName';
+
+        // Fotoğrafı 'item_images' bucket'ına yüklüyoruz.
+        await Supabase.instance.client.storage
+            .from('item_images')
+            .upload(filePath, _selectedImage!);
+
+        // Yüklenen fotoğrafın herkese açık linkini (URL) alıyoruz.
+        final publicUrl = Supabase.instance.client.storage
+            .from('item_images')
+            .getPublicUrl(filePath);
+
+        imageUrls.add(publicUrl); // Linki listeye ekliyoruz.
+      }
+
+      // 4. Verileri Supabase 'items' tablosuna kaydediyoruz.
+      await Supabase.instance.client.from('items').insert({
+        'title': title,
+        'location': location,
+        'description': description,
+        'image_urls': imageUrls,
+        'is_approved': false,
+        'user_id': userId,
+        'date': _selectedDateObject?.toIso8601String(),
+      });
+
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('İlan başarıyla eklendi!'),
+            backgroundColor: Colors.green,
+          ),
+        );
+        setState(() {
+          _titleController.clear();
+          _locationController.clear();
+          _descriptionController.clear();
+          _dateController.clear();
+          _selectedImage = null;
+          _selectedDateObject = null;
+        });
+        if (widget.onNavigateToHome != null) {
+          widget.onNavigateToHome!();
+        }
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('Bir hata oluştu: $e')));
+      }
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isLoading = false;
+        });
+      }
+    }
   }
 
   @override
@@ -148,21 +243,6 @@ class _AddItemScreenState extends State<AddItemScreen> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   const SizedBox(height: 20),
-                  /* Align(
-                    alignment: Alignment.centerLeft,
-                    child: IconButton(
-                      icon: const Icon(
-                        Icons.arrow_back,
-                        color: AppColors.textMain,
-                        size: 28,
-                      ),
-                      onPressed: () => Navigator.pop(context),
-                      padding: EdgeInsets.zero,
-                      alignment: Alignment.centerLeft,
-                    ),
-                  ), */
-                  const SizedBox(height: 20),
-
                   // DİNAMİK FOTOĞRAF KUTUSU
                   Center(
                     child: GestureDetector(
@@ -244,7 +324,7 @@ class _AddItemScreenState extends State<AddItemScreen> {
                   const SizedBox(height: 30),
 
                   ElevatedButton(
-                    onPressed: _submitItem,
+                    onPressed: _isLoading ? null : _submitItem,
                     style: ElevatedButton.styleFrom(
                       backgroundColor: AppColors.primaryDark,
                       padding: const EdgeInsets.symmetric(vertical: 16),
@@ -252,79 +332,29 @@ class _AddItemScreenState extends State<AddItemScreen> {
                         borderRadius: BorderRadius.circular(24.0),
                       ),
                     ),
-                    child: const Text(
-                      'İlanı Paylaş',
-                      style: TextStyle(
-                        fontSize: 16,
-                        color: Colors.white,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
+                    child: _isLoading
+                        ? const SizedBox(
+                            height: 20,
+                            width: 20,
+                            child: CircularProgressIndicator(
+                              color: Colors.white,
+                              strokeWidth: 2,
+                            ),
+                          )
+                        : const Text(
+                            'İlanı Paylaş',
+                            style: TextStyle(
+                              fontSize: 16,
+                              color: Colors.white,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
                   ),
 
                   const SizedBox(height: 120),
                 ],
               ),
             ),
-
-            // Custom Bottom Navigation Bar
-/*             Positioned(
-              bottom: 30,
-              left: 24,
-              right: 24,
-              child: Container(
-                padding: const EdgeInsets.symmetric(
-                  vertical: 10,
-                  horizontal: 30,
-                ),
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(40),
-                  boxShadow: [
-                    BoxShadow(
-                      color: Colors.black.withOpacity(0.1),
-                      blurRadius: 10,
-                      offset: const Offset(0, 5),
-                    ),
-                  ],
-                ),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    IconButton(
-                      icon: const Icon(
-                        Icons.home_outlined,
-                        size: 30,
-                        color: AppColors.textMain,
-                      ),
-                      onPressed: () => Navigator.pop(context),
-                    ),
-                    Container(
-                      decoration: const BoxDecoration(
-                        color: AppColors.primaryDark,
-                        shape: BoxShape.circle,
-                      ),
-                      child: IconButton(
-                        icon: const Icon(
-                          Icons.add,
-                          color: Colors.white,
-                          size: 30,
-                        ),
-                        onPressed: () {},
-                      ),
-                    ),
-                    IconButton(
-                      icon: const Icon(
-                        Icons.person_outline,
-                        size: 30,
-                        color: AppColors.textMain,
-                      ),
-                      onPressed: () {},
-                    ),
-                  ],
-                ),
-              ),
-            ), */
           ],
         ),
       ),

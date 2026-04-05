@@ -1,11 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:kayip_esya_projesi/core/constans/app_colors.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 class EditProfileScreen extends StatefulWidget {
   final String currentName;
 
-  const EditProfileScreen({Key? key, required this.currentName})
-    : super(key: key);
+  const EditProfileScreen({super.key, required this.currentName});
 
   @override
   State<EditProfileScreen> createState() => _EditProfileScreenState();
@@ -13,11 +13,9 @@ class EditProfileScreen extends StatefulWidget {
 
 class _EditProfileScreenState extends State<EditProfileScreen> {
   late TextEditingController _nameController;
-  final TextEditingController _emailController = TextEditingController(
-    text: "ogrenci@yildiz.edu.tr",
-  );
+  late TextEditingController _emailController;
 
-  // Şifreler için yeni controller'lar
+  // Şifreler için controller'lar
   final TextEditingController _oldPasswordController = TextEditingController();
   final TextEditingController _newPasswordController = TextEditingController();
   final TextEditingController _confirmPasswordController =
@@ -28,6 +26,21 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
     super.initState();
     // Dışarıdan gelen mevcut ismi controller'ın içine yerleştiriyoruz
     _nameController = TextEditingController(text: widget.currentName);
+
+    final user = Supabase.instance.client.auth.currentUser;
+    _emailController = TextEditingController(
+      text: user?.email ?? "Mail bulunamadı",
+    );
+  }
+
+  @override
+  void dispose() {
+    _nameController.dispose();
+    _emailController.dispose();
+    _oldPasswordController.dispose();
+    _newPasswordController.dispose();
+    _confirmPasswordController.dispose();
+    super.dispose();
   }
 
   // Şifre Değiştirme Menüsü (Alttan açılan Bottom Sheet)
@@ -82,7 +95,6 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                     _confirmPasswordController,
                   ),
 
-                  // EĞER HATA MESAJI VARSA KIRMIZI YAZIYLA EKRANDA GÖSTER
                   if (errorMessage.isNotEmpty) ...[
                     const SizedBox(height: 16),
                     Text(
@@ -98,33 +110,37 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                   const SizedBox(height: 24),
 
                   ElevatedButton(
-                    onPressed: () {
-                      // 1. Boş Alan Kontrolü
-                      if (_oldPasswordController.text.isEmpty ||
-                          _newPasswordController.text.isEmpty ||
-                          _confirmPasswordController.text.isEmpty) {
-                        // setModalState kullanarak sadece bu menünün içini güncelliyoruz
-                        setModalState(() {
-                          errorMessage = 'Lütfen tüm alanları doldurun!';
-                        });
-                        return; // İşlemi durdur
-                      }
-
-                      // 2. Mevcut Şifre Kontrolü (123456 ile test)
-                      if (_oldPasswordController.text != "123456") {
-                        setModalState(() {
-                          errorMessage = 'Mevcut şifrenizi yanlış girdiniz!';
-                        });
-                        return;
-                      }
-
-                      // 3. Yeni Şifre Uyuşmazlığı
+                    onPressed: () async {
                       if (_newPasswordController.text !=
                           _confirmPasswordController.text) {
                         setModalState(() {
-                          errorMessage = 'Yeni şifreler birbiriyle uyuşmuyor!';
+                          errorMessage = 'Yeni şifreler uyuşmuyor!';
                         });
                         return;
+                      }
+
+                      try {
+                        // Supabase üzerinden şifreyi güncelle
+                        await Supabase.instance.client.auth.updateUser(
+                          UserAttributes(
+                            password: _newPasswordController.text.trim(),
+                          ),
+                        );
+
+                        if (context.mounted) {
+                          Navigator.pop(context);
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(
+                              content: Text('Şifreniz güncellendi!'),
+                              backgroundColor: Colors.green,
+                            ),
+                          );
+                        }
+                      } catch (e) {
+                        setModalState(() {
+                          errorMessage =
+                              'Hata: Şifre en az 6 karakter olmalı veya oturum süresi dolmuş.';
+                        });
                       }
 
                       // --- HATA YOKSA (BAŞARILI) ---
@@ -140,9 +156,6 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                           backgroundColor: Colors.green,
                         ),
                       );
-
-                      // Profili Düzenle sayfasını kapat ve ana Profil ekranına dön (İsmi de yollayarak)
-                     // Navigator.pop(context, _nameController.text);
                     },
                     style: ElevatedButton.styleFrom(
                       backgroundColor: AppColors.primaryDark,
@@ -249,7 +262,6 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
               ),
               const SizedBox(height: 40),
 
-              // İSİM DEĞİŞTİRME (Aktif)
               const Text(
                 'İsim Soyisim',
                 style: TextStyle(
@@ -342,9 +354,26 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
 
               // KAYDET BUTONU
               ElevatedButton(
-                onPressed: () {
-                  // Geri dönerken TextField'daki yeni ismi ProfileScreen'e yolluyoruz
-                  Navigator.pop(context, _nameController.text);
+                onPressed: () async {
+                  try {
+                    await Supabase.instance.client.auth.updateUser(
+                      UserAttributes(
+                        data: {'full_name': _nameController.text.trim()},
+                      ),
+                    );
+                    if (context.mounted) {
+                      Navigator.pop(context, _nameController.text);
+                    }
+                  } catch (e) {
+                    if (context.mounted) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(
+                          content: Text('Profil güncellenemedi: $e'),
+                          backgroundColor: Colors.red,
+                        ),
+                      );
+                    }
+                  }
                 },
                 style: ElevatedButton.styleFrom(
                   backgroundColor: AppColors.primaryDark,

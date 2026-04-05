@@ -5,64 +5,82 @@ class LostItemCard extends StatelessWidget {
   final String title;
   final String location;
   final String date;
+  final bool isApproved;
+  final String? imageUrl;
 
   const LostItemCard({
     Key? key,
     required this.title,
     required this.location,
     required this.date,
+    required this.isApproved,
+    this.imageUrl,
   }) : super(key: key);
 
   @override
   Widget build(BuildContext context) {
     return Container(
-      margin: const EdgeInsets.only(bottom: 12.0),
-      padding: const EdgeInsets.all(12.0),
       decoration: BoxDecoration(
-        color: AppColors.background,
-        borderRadius: BorderRadius.circular(16.0),
-        border: Border.all(color: Colors.black12),
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(24.0),
+        border: Border.all(
+          color: const Color.fromARGB(255, 200, 188, 188),
+        ), // İnce dış çizgi
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withOpacity(0.05),
-            blurRadius: 4,
-            offset: const Offset(0, 2),
+            color: Colors.black.withOpacity(0.04),
+            blurRadius: 10,
+            offset: const Offset(0, 4),
           ),
         ],
       ),
+      padding: const EdgeInsets.all(12.0),
       child: Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
         children: [
-          // Fotoğraf Alanı (Placeholder)
           Container(
-            width: 70,
-            height: 70,
+            width: 80,
+            height: 80,
             decoration: BoxDecoration(
-              color: Colors.grey[400],
-              borderRadius: BorderRadius.circular(12.0),
+              color: Colors.grey[300],
+              borderRadius: BorderRadius.circular(16.0),
+              image: imageUrl != null
+                  ? DecorationImage(
+                      image: NetworkImage(imageUrl!),
+                      fit: BoxFit.cover,
+                    )
+                  : null,
             ),
-            child: const Icon(Icons.camera_alt, color: Colors.white, size: 30),
+            child: imageUrl == null
+                ? Icon(Icons.camera_alt, color: Colors.grey[600], size: 30)
+                : null,
           ),
           const SizedBox(width: 16),
-          // Bilgi Alanı
+
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
               children: [
                 Text(
                   title,
-                  style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: AppColors.primaryDark),
+                  style: const TextStyle(
+                    fontSize: 18,
+                    fontWeight: FontWeight.bold,
+                    color: AppColors.primaryDark,
+                  ),
                 ),
                 const SizedBox(height: 4),
                 Text(
                   location,
-                  style: const TextStyle(fontSize: 14, color: Colors.black87),
+                  style: TextStyle(fontSize: 15, color: Colors.grey.shade700),
                 ),
                 const SizedBox(height: 12),
                 Align(
                   alignment: Alignment.bottomRight,
                   child: Text(
                     date,
-                    style: const TextStyle(fontSize: 12, color: Colors.black54),
+                    style: TextStyle(fontSize: 13, color: Colors.grey.shade500),
                   ),
                 ),
               ],
